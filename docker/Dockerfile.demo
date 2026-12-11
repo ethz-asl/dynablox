@@ -1,0 +1,59 @@
+#### Headless, CPU-only Dynablox evaluation image (ROS 1 Noetic, Ubuntu 20.04).
+####
+#### Same base and dependency set as the upstream root Dockerfile (osrf/ros:noetic-desktop-full,
+#### vcs-imported ETH-ASL catkin dependencies, spdlog from source), but standalone: the upstream image
+#### only clones dependencies (it never builds the workspace), uses `make -j` without limit, and its
+#### `vcs import --recursive` of catkin_grpc pulls the full grpc history + all grpc submodules (> 30 min,
+#### unused by dynablox). Here: docker/demo.rosinstall (no catkin_grpc/numpy_eigen, ouster-ros pinned to
+#### v0.10.0), the local checkout instead of a GitHub clone, and `catkin build dynablox_ros` (-j3).
+####
+#### Build (from the repository root):
+####   docker build --progress=plain -f docker/Dockerfile.demo -t osrr/ethz-asl__dynablox:demo .
+####
+#### Data: the README's download script points to a dead host; fetch single DOALS sequences
+#### (bag + ground-truth indices.csv, 3-5.5 GB download each) from the ETH Research Collection with
+####   docker/fetch_doals_sequence.sh ~/data/DOALS hauptgebaeude 1
+####
+#### Run (plays each sequence's bag in real time through lidar_undistortion + motion_detector with
+#### evaluation enabled; Dynablox shuts down after the 10 annotated DOALS frames; then prints the
+#### repository's evaluate_data.py table (object IoU/precision/recall), point-level metrics, timings.txt
+#### and "[demo] RESULT: PASS|FAIL" -- PASS if every sequence has 10/10 frames and object IoU >= 70 %):
+####   docker run --rm --name osrr_dynablox -e ROS_DOMAIN_ID=262 \
+####     -v ~/data/DOALS:/data/DOALS:ro -v ~/dynablox_output:/output osrr/ethz-asl__dynablox:demo
+#### Options: -e DEMO_SEQUENCES="hauptgebaeude/sequence_1 shopville/sequence_1" -e DEMO_RATE=1
+####          -e DEMO_CONFIG=motion_detector/default.yaml -e DEMO_MIN_IOU=70 -e DEMO_TIMEOUT=1800
+#### The ROS master runs on port 11300+ROS_DOMAIN_ID inside the container (no host networking needed).
+FROM osrf/ros:noetic-desktop-full
+
+ENV DEBIAN_FRONTEND=noninteractive
+SHELL ["/bin/bash", "-c"]
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git wget g++ python3-vcstool python3-catkin-tools ros-noetic-cmake-modules protobuf-compiler \
+      autoconf automake rsync libtool libjsoncpp-dev libtins-dev libpcap-dev libcurl4-openssl-dev \
+      libzip-dev libeigen3-dev libgoogle-glog-dev libgflags-dev libprotobuf-dev python3-numpy \
+    && rm -rf /var/lib/apt/lists/*
+
+# ouster-ros dependency (as in the upstream Dockerfile, but pinned and -j3).
+RUN git clone --depth 1 -b v1.11.0 https://github.com/gabime/spdlog.git /tmp/spdlog \
+    && cmake -S /tmp/spdlog -B /tmp/spdlog/build -DCMAKE_CXX_FLAGS=-fPIC -DSPDLOG_BUILD_EXAMPLE=OFF \
+    && make -C /tmp/spdlog/build -j3 install && rm -rf /tmp/spdlog
+
+WORKDIR /workspace/dynablox_ws
+COPY docker/demo.rosinstall /tmp/demo.rosinstall
+RUN mkdir -p src && cd src && vcs import --recursive . < /tmp/demo.rosinstall
+
+COPY dynablox src/dynablox/dynablox
+COPY dynablox_ros src/dynablox/dynablox_ros
+COPY drift_simulation src/dynablox/drift_simulation
+
+ENV MAKEFLAGS=-j3
+RUN source /opt/ros/noetic/setup.bash \
+    && catkin init \
+    && catkin config --extend /opt/ros/noetic \
+    && catkin config --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    && catkin config --merge-devel \
+    && catkin build -j3 -p1 --no-status --summarize dynablox_ros
+
+COPY docker/demo/run_demo.bash /usr/local/bin/run_demo.bash
+CMD ["/usr/local/bin/run_demo.bash"]
