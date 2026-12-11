@@ -1,0 +1,15 @@
+# https.rosinstall minus catkin_grpc / numpy_eigen / catkin_boost_python_buildtool (not needed by
+# dynablox_ros; catkin_grpc's recursive grpc submodule clone alone takes > 30 min). ouster-ros is pinned
+# to v0.10.0 (2023, ROS 1, provides ouster_ros/os_point.h used by lidar_undistortion); everything else
+# follows the branch heads like upstream.
+- git: {local-name: voxblox, uri: https://github.com/ethz-asl/voxblox.git, version: dynablox/release}
+- git: {local-name: catkin_simple, uri: https://github.com/catkin/catkin_simple.git}
+- git: {local-name: eigen_catkin, uri: https://github.com/ethz-asl/eigen_catkin.git}
+- git: {local-name: eigen_checks, uri: https://github.com/ethz-asl/eigen_checks.git}
+- git: {local-name: gflags_catkin, uri: https://github.com/ethz-asl/gflags_catkin.git}
+- git: {local-name: glog_catkin, uri: https://github.com/ethz-asl/glog_catkin.git}
+- git: {local-name: minkindr, uri: https://github.com/ethz-asl/minkindr.git}
+- git: {local-name: minkindr_ros, uri: https://github.com/ethz-asl/minkindr_ros.git}
+- git: {local-name: protobuf_catkin, uri: https://github.com/ethz-asl/protobuf_catkin.git}
+- git: {local-name: lidar_undistortion, uri: https://github.com/ethz-asl/lidar_undistortion.git, version: dynablox/release}
+- git: {local-name: ouster-ros, uri: https://github.com/ouster-lidar/ouster-ros.git, version: v0.10.0}
